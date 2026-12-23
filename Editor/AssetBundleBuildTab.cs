@@ -2,7 +2,6 @@ using UnityEditor;
 using UnityEngine;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
 
 using AssetBundleBrowser.AssetBundleDataSource;
 
@@ -83,12 +82,24 @@ namespace AssetBundleBrowser
             dataPath = dataPath.Replace("\\", "/");
             dataPath += "/Library/AssetBundleBrowserBuild.dat";
 
-            BinaryFormatter bf = new BinaryFormatter();
-            FileStream file = File.Create(dataPath);
+            File.WriteAllText(dataPath, JsonUtility.ToJson(m_UserData));
+        }
 
-            bf.Serialize(file, m_UserData);
-            file.Close();
-
+        // JSON: Unity 6000.7 forbids BinaryFormatter (analyzer error UAC0023).
+        // A file written by BinaryFormatter before is not JSON and is ignored.
+        static BuildTabData LoadUserData(string dataPath)
+        {
+            try
+            {
+                var data = JsonUtility.FromJson<BuildTabData>(File.ReadAllText(dataPath));
+                if (data != null && data.m_OnToggles == null)
+                    data.m_OnToggles = new List<string>();
+                return data;
+            }
+            catch (System.ArgumentException)
+            {
+                return null;
+            }
         }
         internal void OnEnable(EditorWindow parent)
         {
@@ -101,12 +112,9 @@ namespace AssetBundleBrowser
 
             if (File.Exists(dataPath))
             {
-                BinaryFormatter bf = new BinaryFormatter();
-                FileStream file = File.Open(dataPath, FileMode.Open);
-                var data = bf.Deserialize(file) as BuildTabData;
+                var data = LoadUserData(dataPath);
                 if (data != null)
                     m_UserData = data;
-                file.Close();
             }
             
             m_ToggleData = new List<ToggleData>();
@@ -450,10 +458,15 @@ namespace AssetBundleBrowser
         [System.Serializable]
         internal class BuildTabData
         {
+            [SerializeField]
             internal List<string> m_OnToggles;
+            [SerializeField]
             internal ValidBuildTarget m_BuildTarget = ValidBuildTarget.StandaloneWindows;
+            [SerializeField]
             internal CompressOptions m_Compression = CompressOptions.StandardCompression;
+            [SerializeField]
             internal string m_OutputPath = string.Empty;
+            [SerializeField]
             internal bool m_UseDefaultPath = true;
         }
     }

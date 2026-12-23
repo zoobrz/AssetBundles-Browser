@@ -3,7 +3,6 @@ using UnityEngine;
 using UnityEditor.IMGUI.Controls;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.Serialization.Formatters.Binary;
 using System.Linq;
 
 namespace AssetBundleBrowser
@@ -20,7 +19,7 @@ namespace AssetBundleBrowser
         private Dictionary<string, List<string> > m_BundleList;
         private InspectBundleTree m_BundleTreeView;
         [SerializeField]
-        private TreeViewState m_BundleTreeState;
+        private TreeViewState<int> m_BundleTreeState;
 
         internal Editor m_Editor = null;
 
@@ -71,12 +70,9 @@ namespace AssetBundleBrowser
 
             if (File.Exists(dataPath))
             {
-                BinaryFormatter bf = new BinaryFormatter();
-                FileStream file = File.Open(dataPath, FileMode.Open);
-                var data = bf.Deserialize(file) as InspectTabData;
+                var data = LoadData(dataPath);
                 if (data != null)
                     m_Data = data;
-                file.Close();
             }
 
 
@@ -84,7 +80,7 @@ namespace AssetBundleBrowser
                 m_BundleList = new Dictionary<string, List<string>>();
 
             if (m_BundleTreeState == null)
-                m_BundleTreeState = new TreeViewState();
+                m_BundleTreeState = new TreeViewState<int>();
             m_BundleTreeView = new InspectBundleTree(m_BundleTreeState, this);
 
 
@@ -99,11 +95,21 @@ namespace AssetBundleBrowser
             dataPath = dataPath.Replace("\\", "/");
             dataPath += "/Library/AssetBundleBrowserInspect.dat";
 
-            BinaryFormatter bf = new BinaryFormatter();
-            FileStream file = File.Create(dataPath);
+            File.WriteAllText(dataPath, JsonUtility.ToJson(m_Data));
+        }
 
-            bf.Serialize(file, m_Data);
-            file.Close();
+        // JSON: Unity 6000.7 forbids BinaryFormatter (analyzer error UAC0023).
+        // A file written by BinaryFormatter before is not JSON and is ignored.
+        static InspectTabData LoadData(string dataPath)
+        {
+            try
+            {
+                return JsonUtility.FromJson<InspectTabData>(File.ReadAllText(dataPath));
+            }
+            catch (System.ArgumentException)
+            {
+                return null;
+            }
         }
 
         internal void OnGUI(Rect pos)
